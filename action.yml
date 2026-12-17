@@ -1,0 +1,115 @@
+name: "FixForgeAI Auto-Fix CI"
+description: "AI fixes your failing tests, lint and type checks, then opens a pull request. Works with Node, Laravel, Python, Go and more."
+author: "iftekharmahmudhimu-coder"
+
+branding:
+  icon: "tool"
+  color: "green"
+
+inputs:
+  license-key:
+    description: "FixForgeAI Pro license key. Leave empty for the free plan (1 fix per run, failing checks only)."
+    required: false
+    default: ""
+  mode:
+    description: "What to do: fix (failing checks), todos (finish TODO/FIXME), requirements (implement requirements/*.md), run (all). Free plan: fix only."
+    required: false
+    default: "fix"
+  max-tasks:
+    description: "Max tasks per run (Pro only; the free plan is always 1)."
+    required: false
+    default: "5"
+  provider:
+    description: "AI provider: anthropic, openai, openrouter, groq, gemini, deepseek. Empty = first one with a key."
+    required: false
+    default: ""
+  model:
+    description: "Model id for the provider. Empty = fixforge default."
+    required: false
+    default: ""
+  anthropic-api-key:
+    description: "Your Anthropic API key (bring your own key)."
+    required: false
+    default: ""
+  openai-api-key:
+    description: "Your OpenAI API key."
+    required: false
+    default: ""
+  openrouter-api-key:
+    description: "Your OpenRouter API key (has free models)."
+    required: false
+    default: ""
+  groq-api-key:
+    description: "Your Groq API key (has a free tier)."
+    required: false
+    default: ""
+  gemini-api-key:
+    description: "Your Google Gemini API key (has a free tier)."
+    required: false
+    default: ""
+  github-token:
+    description: "Token used to push the fix branch and open the pull request."
+    required: false
+    default: ${{ github.token }}
+  base-branch:
+    description: "Branch the pull request targets. Empty = the branch that was checked out."
+    required: false
+    default: ""
+  fixforge-version:
+    description: "fixforge-ai npm version to run."
+    required: false
+    default: "0.3.0"
+
+outputs:
+  plan:
+    description: "free or pro"
+    value: ${{ steps.license.outputs.plan }}
+  changed:
+    description: "true if fixforge changed any files"
+    value: ${{ steps.pr.outputs.changed }}
+  pr-url:
+    description: "URL of the pull request that was opened, if any"
+    value: ${{ steps.pr.outputs.pr-url }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+
+    - name: Check license
+      id: license
+      shell: bash
+      env:
+        FIXFORGE_LICENSE_KEY: ${{ inputs.license-key }}
+        FIXFORGE_MODE: ${{ inputs.mode }}
+        FIXFORGE_MAX_TASKS: ${{ inputs.max-tasks }}
+      run: node "$GITHUB_ACTION_PATH/scripts/license.mjs"
+
+    - name: Run fixforge
+      id: run
+      shell: bash
+      env:
+        FIXFORGE_VERSION: ${{ inputs.fixforge-version }}
+        FIXFORGE_CMD: ${{ steps.license.outputs.mode }}
+        FIXFORGE_LIMIT: ${{ steps.license.outputs.limit }}
+        FIXFORGE_PROVIDER_IN: ${{ inputs.provider }}
+        FIXFORGE_MODEL_IN: ${{ inputs.model }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
+        GROQ_API_KEY: ${{ inputs.groq-api-key }}
+        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"
+
+    - name: Open pull request
+      id: pr
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        FIXFORGE_BASE: ${{ inputs.base-branch }}
+        FIXFORGE_CMD: ${{ steps.license.outputs.mode }}
+        FIXFORGE_PLAN: ${{ steps.license.outputs.plan }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/open-pr.sh"
